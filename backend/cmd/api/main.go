@@ -13,65 +13,76 @@ import (
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/config"
+	"github.com/shravastee-thakur/hireTrail/backend/internal/database"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/middleware"
 )
 
 func main() {
-	// 1. Load configuration
 	cfg, err := config.Load()
 	if err != nil {
 		fmt.Printf("Failed to load config: %v\n", err)
 		os.Exit(1)
 	}
 
-	// 2. Setup structured logger
 	var logger *slog.Logger
 	if cfg.Env == "development" {
-		// Human-readable key=value format for local dev
 		logger = slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	} else {
-		// Machine-readable JSON format for production
 		logger = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	}
 	slog.SetDefault(logger)
 
-	// 3. Setup router and middleware
-	r := chi.NewRouter()
-	r.Use(chimiddleware.RequestID)             // Generates a unique ID for tracing
-	r.Use(chimiddleware.RealIP)                // Captures the real client IP behind proxies
-	r.Use(chimiddleware.Recoverer)             // Catches panics so the server doesn't crash
-	r.Use(middleware.StructuredLogger(logger)) // Our custom logger
+	// Connect to PostgreSQL
+	pool, err := database.Connect(cfg)
+	if err != nil {
+		logger.Error("Failed to connect to database", "error", err)
+		os.Exit(1)
+	}
+	// Ensure the pool is closed when the application stops
+	defer pool.Close()
+	logger.Info("Connected to PostgreSQL")
 
-	// 4. Define health check route
+	r := chi.NewRouter()
+	r.Use(chimiddleware.RequestID)
+	r.Use(chimiddleware.RealIP)
+	r.Use(chimiddleware.Recoverer)
+	r.Use(middleware.StructuredLogger(logger))
+
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"status":"ok"}`))
 	})
 
-	// 5. Setup HTTP server
+	// A readiness check specifically for the database connection
+	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
+		if err := pool.Ping(r.Context()); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			w.Write([]byte(`{"status":"db unavailable"}`))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"status":"ready"}`))
+	})
+
 	srv := &http.Server{
 		Addr:    ":" + cfg.Port,
 		Handler: r,
 	}
 
-	// 6. Graceful Shutdown Setup
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 
-	// Run the server in a separate goroutine (background thread)
 	go func() {
-		logger.Info("Server listening", "addr", srv.Addr)
+		logger.Info("Server listening", "env", cfg.Env, "addr", srv.Addr)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Error("Server failed", "error", err)
 			os.Exit(1)
 		}
 	}()
 
-	// Block main thread until we receive a kill signal (Ctrl+C)
 	<-stop
 	logger.Info("Shutting down server...")
 
-	// Give existing requests 10 seconds to finish before killing the server
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
