@@ -14,7 +14,9 @@ import (
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/config"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/database"
+	"github.com/shravastee-thakur/hireTrail/backend/internal/handler"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/middleware"
+	"github.com/shravastee-thakur/hireTrail/backend/internal/repository"
 )
 
 func main() {
@@ -42,6 +44,9 @@ func main() {
 	defer pool.Close()
 	logger.Info("Connected to PostgreSQL")
 
+	userRepo := repository.NewUserRepository(pool)
+	userHandler := handler.NewUserHandler(userRepo)
+
 	r := chi.NewRouter()
 	r.Use(chimiddleware.RequestID)
 	r.Use(chimiddleware.RealIP)
@@ -63,6 +68,12 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"status":"ready"}`))
 	})
+
+	// Test endpoint to create a user
+	r.Post("/test/users", userHandler.CreateTestUser)
+
+	// Test endpoint to get a user by email
+	r.Get("/test/users/{email}", userHandler.GetByEmail)
 
 	srv := &http.Server{
 		Addr:    ":" + cfg.Port,

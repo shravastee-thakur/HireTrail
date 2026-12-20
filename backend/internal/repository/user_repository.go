@@ -10,21 +10,15 @@ import (
 	"github.com/shravastee-thakur/hireTrail/backend/internal/model"
 )
 
-type UserRepository interface {
-	Create(ctx context.Context, user *model.User) error
-	GetByEmail(ctx context.Context, email string) (*model.User, error)
-	GetByID(ctx context.Context, id string) (*model.User, error)
-}
-
-type userRepository struct {
+type UserRepository struct {
 	pool *pgxpool.Pool
 }
 
-func NewUserRepository(pool *pgxpool.Pool) UserRepository {
-	return &userRepository{pool: pool}
+func NewUserRepository(pool *pgxpool.Pool) *UserRepository {
+	return &UserRepository{pool: pool}
 }
 
-func (r *userRepository) Create(ctx context.Context, user *model.User) error {
+func (r *UserRepository) Create(ctx context.Context, user *model.User) error {
 	query := `
 		INSERT INTO users (email, password_hash, name, timezone)
 		VALUES ($1, $2, $3, $4)
@@ -45,7 +39,7 @@ func (r *userRepository) Create(ctx context.Context, user *model.User) error {
 	return nil
 }
 
-func (r *userRepository) GetByEmail(ctx context.Context, email string) (*model.User, error) {
+func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*model.User, error) {
 	query := `
 		SELECT id, email, password_hash, name, timezone, created_at, updated_at
 		FROM users
@@ -73,7 +67,7 @@ func (r *userRepository) GetByEmail(ctx context.Context, email string) (*model.U
 	return user, nil
 }
 
-func (r *userRepository) GetByID(ctx context.Context, id string) (*model.User, error) {
+func (r *UserRepository) GetByID(ctx context.Context, id string) (*model.User, error) {
 	query := `
 		SELECT id, email, password_hash, name, timezone, created_at, updated_at
 		FROM users
