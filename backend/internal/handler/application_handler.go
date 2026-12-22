@@ -6,18 +6,17 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/model"
-	"github.com/shravastee-thakur/hireTrail/backend/internal/repository"
+	"github.com/shravastee-thakur/hireTrail/backend/internal/service"
 )
 
 type ApplicationHandler struct {
-	repo *repository.ApplicationRepository
+	svc *service.ApplicationService
 }
 
-func NewApplicationHandler(repo *repository.ApplicationRepository) *ApplicationHandler {
-	return &ApplicationHandler{repo: repo}
+func NewApplicationHandler(svc *service.ApplicationService) *ApplicationHandler {
+	return &ApplicationHandler{svc: svc}
 }
 
-// CreateApplicationRequest is the DTO for incoming requests
 type CreateApplicationRequest struct {
 	UserID    string `json:"user_id"`
 	CompanyID string `json:"company_id"`
@@ -37,7 +36,6 @@ func (h *ApplicationHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Validate required fields
 	if req.RoleTitle == "" || req.CompanyID == "" {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
@@ -53,13 +51,12 @@ func (h *ApplicationHandler) Create(w http.ResponseWriter, r *http.Request) {
 		Location:  req.Location,
 		WorkMode:  req.WorkMode,
 		Source:    req.Source,
-		Status:    "APPLIED", // Default status, logic will move to Service layer later
 	}
 
-	if err := h.repo.Create(r.Context(), app); err != nil {
+	if err := h.svc.Create(r.Context(), app); err != nil {
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{"error": "failed to create application"})
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
 
@@ -71,7 +68,7 @@ func (h *ApplicationHandler) Create(w http.ResponseWriter, r *http.Request) {
 func (h *ApplicationHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 
-	app, err := h.repo.GetByID(r.Context(), id)
+	app, err := h.svc.GetByID(r.Context(), id)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
@@ -94,7 +91,7 @@ func (h *ApplicationHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 func (h *ApplicationHandler) ListByUser(w http.ResponseWriter, r *http.Request) {
 	userID := chi.URLParam(r, "userID")
 
-	apps, err := h.repo.ListByUser(r.Context(), userID)
+	apps, err := h.svc.ListByUser(r.Context(), userID)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)

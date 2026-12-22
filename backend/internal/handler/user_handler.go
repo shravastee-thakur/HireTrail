@@ -6,28 +6,53 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/model"
-	"github.com/shravastee-thakur/hireTrail/backend/internal/repository"
+	"github.com/shravastee-thakur/hireTrail/backend/internal/service"
 )
 
 type UserHandler struct {
-	repo *repository.UserRepository
+	svc *service.UserService
 }
 
-func NewUserHandler(repo *repository.UserRepository) *UserHandler {
-	return &UserHandler{repo: repo}
+func NewUserHandler(svc *service.UserService) *UserHandler {
+	return &UserHandler{svc: svc}
 }
 
-func (h *UserHandler) CreateTestUser(w http.ResponseWriter, r *http.Request) {
-	user := &model.User{
-		Email:        "test@example.com",
-		PasswordHash: "dummy_hash_for_now",
-		Name:         "Test User",
-		Timezone:     "UTC",
+type CreateUserRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+	Name     string `json:"name"`
+	Timezone string `json:"timezone"`
+}
+
+func (h *UserHandler) Create(w http.ResponseWriter, r *http.Request) {
+	var req CreateUserRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": "invalid JSON format"})
+		return
 	}
 
-	if err := h.repo.Create(r.Context(), user); err != nil {
+	if req.Email == "" || req.Password == "" || req.Name == "" {
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": "email, password, and name are required"})
+		return
+	}
+
+	user := &model.User{
+		Email:    req.Email,
+		Name:     req.Name,
+		Timezone: req.Timezone,
+	}
+
+	if err := h.svc.Register(r.Context(), user, req.Password); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		if err.Error() == "email already in use" {
+			w.WriteHeader(http.StatusConflict)
+		} else {
+			w.WriteHeader(http.StatusInternalServerError)
+		}
 		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
@@ -40,11 +65,11 @@ func (h *UserHandler) CreateTestUser(w http.ResponseWriter, r *http.Request) {
 func (h *UserHandler) GetByEmail(w http.ResponseWriter, r *http.Request) {
 	email := chi.URLParam(r, "email")
 
-	user, err := h.repo.GetByEmail(r.Context(), email)
+	user, err := h.svc.GetByEmail(r.Context(), email)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		json.NewEncoder(w).Encode(map[string]string{"error": "failed to get user"})
 		return
 	}
 

@@ -10,13 +10,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/config"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/database"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/handler"
-	"github.com/shravastee-thakur/hireTrail/backend/internal/middleware"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/repository"
+	"github.com/shravastee-thakur/hireTrail/backend/internal/router"
+	"github.com/shravastee-thakur/hireTrail/backend/internal/service"
 )
 
 func main() {
@@ -45,35 +44,18 @@ func main() {
 	logger.Info("Connected to PostgreSQL")
 
 	userRepo := repository.NewUserRepository(pool)
-	userHandler := handler.NewUserHandler(userRepo)
+	companyRepo := repository.NewCompanyRepository(pool)
+	appRepo := repository.NewApplicationRepository(pool)
 
-	r := chi.NewRouter()
-	r.Use(chimiddleware.RequestID)
-	r.Use(chimiddleware.RealIP)
-	r.Use(chimiddleware.Recoverer)
-	r.Use(middleware.StructuredLogger(logger))
+	userSvc := service.NewUserService(userRepo)
+	companySvc := service.NewCompanyService(companyRepo)
+	appSvc := service.NewApplicationService(appRepo, companyRepo)
 
-	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"status":"ok"}`))
-	})
+	userHandler := handler.NewUserHandler(userSvc)
+	companyHandler := handler.NewCompanyHandler(companySvc)
+	appHandler := handler.NewApplicationHandler(appSvc)
 
-	// A readiness check specifically for the database connection
-	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
-		if err := pool.Ping(r.Context()); err != nil {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			w.Write([]byte(`{"status":"db unavailable"}`))
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"status":"ready"}`))
-	})
-
-	// Test endpoint to create a user
-	r.Post("/test/users", userHandler.CreateTestUser)
-
-	// Test endpoint to get a user by email
-	r.Get("/test/users/{email}", userHandler.GetByEmail)
+	r := router.NewRouter(logger, pool, userHandler, companyHandler, appHandler)
 
 	srv := &http.Server{
 		Addr:    ":" + cfg.Port,

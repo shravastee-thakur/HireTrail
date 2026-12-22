@@ -5,18 +5,17 @@ import (
 	"net/http"
 
 	"github.com/shravastee-thakur/hireTrail/backend/internal/model"
-	"github.com/shravastee-thakur/hireTrail/backend/internal/repository"
+	"github.com/shravastee-thakur/hireTrail/backend/internal/service"
 )
 
 type CompanyHandler struct {
-	repo *repository.CompanyRepository
+	svc *service.CompanyService
 }
 
-func NewCompanyHandler(repo *repository.CompanyRepository) *CompanyHandler {
-	return &CompanyHandler{repo: repo}
+func NewCompanyHandler(svc *service.CompanyService) *CompanyHandler {
+	return &CompanyHandler{svc: svc}
 }
 
-// CreateCompanyRequest is the DTO for incoming requests
 type CreateCompanyRequest struct {
 	UserID     string `json:"user_id"`
 	Name       string `json:"name"`
@@ -24,7 +23,6 @@ type CreateCompanyRequest struct {
 }
 
 func (h *CompanyHandler) Create(w http.ResponseWriter, r *http.Request) {
-	// 1. Parse the JSON body
 	var req CreateCompanyRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		w.Header().Set("Content-Type", "application/json")
@@ -33,30 +31,19 @@ func (h *CompanyHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 2. Basic validation
-	if req.Name == "" {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{"error": "name is required"})
-		return
-	}
-
-	// 3. Map DTO to internal model
 	company := &model.Company{
 		UserID:     req.UserID,
 		Name:       req.Name,
 		CareersURL: req.CareersURL,
 	}
 
-	// 4. Call repository
-	if err := h.repo.Create(r.Context(), company); err != nil {
+	if err := h.svc.Create(r.Context(), company); err != nil {
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{"error": "failed to create company"})
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
 
-	// 5. Return success
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(company)
