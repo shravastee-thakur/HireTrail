@@ -19,7 +19,7 @@ func NewCompanyRepository(pool *pgxpool.Pool) *CompanyRepository {
 func (r *CompanyRepository) Create(ctx context.Context, company *model.Company) error {
 	query := `
 		INSERT INTO companies (user_id, name, careers_url)
-		VALUES (&1, &2, &3)
+		VALUES ($1::uuid, $2, $3)
 		RETURNING id, created_at
 	`
 
@@ -37,9 +37,9 @@ func (r *CompanyRepository) Create(ctx context.Context, company *model.Company) 
 
 func (r *CompanyRepository) GetById(ctx context.Context, id string) (*model.Company, error) {
 	query := `
-		SELECT id, user_id, name, careers_id, created_at
+		SELECT id, user_id, name, careers_url, created_at
 		FROM companies
-		WHERE id = $1 
+		WHERE id = $1::uuid
 	`
 
 	company := &model.Company{}
@@ -62,7 +62,7 @@ func (r *CompanyRepository) ListByUser(ctx context.Context, userId string) ([]mo
 	query := `
 		SELECT id, user_id, name, careers_url, created_at
 		FROM companies
-		WHERE user_id = $1
+		WHERE user_id = $1::uuid
 		ORDER BY created_at DESC 
 	`
 

@@ -19,7 +19,7 @@ func NewApplicationRepository(pool *pgxpool.Pool) *ApplicationRepository {
 func (r *ApplicationRepository) Create(ctx context.Context, app *model.Application) error {
 	query := `
 		INSERT INTO applications (user_id, company_id, role_title, job_url, location, work_mode, source, status)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8)
 		RETURNING id, applied_at, created_at, updated_at
 	`
 
@@ -45,7 +45,7 @@ func (r *ApplicationRepository) GetByID(ctx context.Context, id string) (*model.
 	query := `
 		SELECT id, user_id, company_id, role_title, job_url, location, work_mode, source, status, applied_at, last_company_response_at, archived_at, created_at, updated_at
 		FROM applications
-		WHERE id = $1
+		WHERE id = $1::uuid
 	`
 
 	app := &model.Application{}
@@ -77,7 +77,7 @@ func (r *ApplicationRepository) ListByUser(ctx context.Context, userID string) (
 	query := `
 		SELECT id, user_id, company_id, role_title, job_url, location, work_mode, source, status, applied_at, last_company_response_at, archived_at, created_at, updated_at
 		FROM applications
-		WHERE user_id = $1 AND archived_at IS NULL
+		WHERE user_id = $1::uuid AND archived_at IS NULL
 		ORDER BY applied_at DESC
 	`
 

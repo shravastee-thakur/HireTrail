@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -41,7 +42,7 @@ func (r *UserRepository) Create(ctx context.Context, user *model.User) error {
 
 func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*model.User, error) {
 	query := `
-		SELECT id, email, password_hash, name, timezone, created_at, updated_at
+		SELECT id, email, password_hash, name, timezone, refresh_token, refresh_token_expires_at, created_at, updated_at
 		FROM users
 		WHERE email = $1
 	`
@@ -53,6 +54,8 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*model.U
 		&user.PasswordHash,
 		&user.Name,
 		&user.Timezone,
+		&user.RefreshToken,
+		&user.RefreshTokenExpiresAt,
 		&user.CreatedAt,
 		&user.UpdatedAt,
 	)
@@ -69,9 +72,9 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*model.U
 
 func (r *UserRepository) GetByID(ctx context.Context, id string) (*model.User, error) {
 	query := `
-		SELECT id, email, password_hash, name, timezone, created_at, updated_at
+		SELECT id, email, password_hash, name, timezone, refresh_token, refresh_token_expires_at, created_at, updated_at
 		FROM users
-		WHERE id = $1
+		WHERE id = $1::uuid
 	`
 
 	user := &model.User{}
@@ -81,6 +84,8 @@ func (r *UserRepository) GetByID(ctx context.Context, id string) (*model.User, e
 		&user.PasswordHash,
 		&user.Name,
 		&user.Timezone,
+		&user.RefreshToken,
+		&user.RefreshTokenExpiresAt,
 		&user.CreatedAt,
 		&user.UpdatedAt,
 	)
@@ -93,4 +98,30 @@ func (r *UserRepository) GetByID(ctx context.Context, id string) (*model.User, e
 	}
 
 	return user, nil
+}
+
+func (r *UserRepository) UpdateRefreshToken(ctx context.Context, userID string, tokenHash string, expiresAt time.Time) error {
+	query := `
+		UPDATE users
+		SET refresh_token = $1, refresh_token_expires_at = $2, updated_at = NOW()
+		WHERE id = $3
+	`
+	_, err := r.pool.Exec(ctx, query, tokenHash, expiresAt, userID)
+	if err != nil {
+		return fmt.Errorf("failed to update refresh token: %w", err)
+	}
+	return nil
+}
+
+func (r *UserRepository) ClearRefreshToken(ctx context.Context, userID string) error {
+	query := `
+		UPDATE users
+		SET refresh_token = NULL, refresh_token_expires_at = NULL, updated_at = NOW()
+		WHERE id = $1
+	`
+	_, err := r.pool.Exec(ctx, query, userID)
+	if err != nil {
+		return fmt.Errorf("failed to clear refresh token: %w", err)
+	}
+	return nil
 }
