@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"time"
@@ -33,6 +34,11 @@ func generateRandomToken() (string, error) {
 	return hex.EncodeToString(bytes), nil
 }
 
+func hashToken(token string) string {
+	hash := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(hash[:])
+}
+
 func (s *AuthService) Login(ctx context.Context, email, password string) (accessToken string, refreshToken string, err error) {
 	user, err := s.userRepo.GetByEmail(ctx, email)
 	if err != nil {
@@ -56,7 +62,7 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (access
 		return "", "", errors.New("failed to generate refresh token")
 	}
 
-	tokenHash := repository.HashToken(refreshToken)
+	tokenHash := hashToken(refreshToken)
 	expiresAt := time.Now().Add(s.refreshExpiry)
 
 	if err := s.userRepo.UpdateRefreshToken(ctx, user.ID, tokenHash, expiresAt); err != nil {
@@ -64,4 +70,39 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (access
 	}
 
 	return accessToken, refreshToken, nil
+}
+
+func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (string, error) {
+	tokenHash := hashToken(refreshToken)
+
+	user, err := s.userRepo.GetByRefreshTokenHash(ctx, tokenHash)
+	if err != nil || user == nil {
+		return "", errors.New("invalid refresh token")
+	}
+
+	if user.RefreshTokenExpiresAt == nil || time.Now().After(*user.RefreshTokenExpiresAt) {
+		return "", errors.New("refresh token expired")
+	}
+
+	accessToken, err := s.jwtManager.GenerateAccessToken(user.ID)
+	if err != nil {
+		return "", errors.New("failed to generate access token")
+	}
+
+	return accessToken, nil
+}
+
+func (s *AuthService) Logout(ctx context.Context, userID string, refreshToken string) error {
+	tokenHash := hashToken(refreshToken)
+
+	user, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil || user == nil {
+		return errors.New("user not found")
+	}
+
+	if user.RefreshToken == nil || *user.RefreshToken != tokenHash {
+		return errors.New("invalid refresh token")
+	}
+
+	return s.userRepo.ClearRefreshToken(ctx, userID)
 }

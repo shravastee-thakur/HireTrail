@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/shravastee-thakur/hireTrail/backend/internal/middleware"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/model"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/service"
 )
@@ -17,12 +18,18 @@ func NewCompanyHandler(svc *service.CompanyService) *CompanyHandler {
 }
 
 type CreateCompanyRequest struct {
-	UserID     string `json:"user_id"`
 	Name       string `json:"name"`
 	CareersURL string `json:"careers_url"`
 }
 
 func (h *CompanyHandler) Create(w http.ResponseWriter, r *http.Request) {
+	userID, err := middleware.GetUserID(r.Context())
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized"})
+		return
+	}
+
 	var req CreateCompanyRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		w.Header().Set("Content-Type", "application/json")
@@ -32,7 +39,7 @@ func (h *CompanyHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	company := &model.Company{
-		UserID:     req.UserID,
+		UserID:     userID,
 		Name:       req.Name,
 		CareersURL: req.CareersURL,
 	}

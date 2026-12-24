@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/shravastee-thakur/hireTrail/backend/internal/middleware"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/model"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/service"
 )
@@ -18,7 +19,6 @@ func NewApplicationHandler(svc *service.ApplicationService) *ApplicationHandler 
 }
 
 type CreateApplicationRequest struct {
-	UserID    string `json:"user_id"`
 	CompanyID string `json:"company_id"`
 	RoleTitle string `json:"role_title"`
 	JobURL    string `json:"job_url"`
@@ -28,6 +28,13 @@ type CreateApplicationRequest struct {
 }
 
 func (h *ApplicationHandler) Create(w http.ResponseWriter, r *http.Request) {
+	userID, err := middleware.GetUserID(r.Context())
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized"})
+		return
+	}
+
 	var req CreateApplicationRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		w.Header().Set("Content-Type", "application/json")
@@ -44,7 +51,7 @@ func (h *ApplicationHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	app := &model.Application{
-		UserID:    req.UserID,
+		UserID:    userID,
 		CompanyID: req.CompanyID,
 		RoleTitle: req.RoleTitle,
 		JobURL:    req.JobURL,
@@ -89,7 +96,12 @@ func (h *ApplicationHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ApplicationHandler) ListByUser(w http.ResponseWriter, r *http.Request) {
-	userID := chi.URLParam(r, "userID")
+	userID, err := middleware.GetUserID(r.Context())
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized"})
+		return
+	}
 
 	apps, err := h.svc.ListByUser(r.Context(), userID)
 	if err != nil {
@@ -101,7 +113,7 @@ func (h *ApplicationHandler) ListByUser(w http.ResponseWriter, r *http.Request) 
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	json.NewEncoder(w).Encode(map[string]any{
 		"data":  apps,
 		"count": len(apps),
 	})

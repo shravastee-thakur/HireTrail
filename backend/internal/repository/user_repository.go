@@ -125,3 +125,26 @@ func (r *UserRepository) ClearRefreshToken(ctx context.Context, userID string) e
 	}
 	return nil
 }
+
+func (r *UserRepository) GetByRefreshTokenHash(ctx context.Context, tokenHash string) (*model.User, error) {
+	query := `
+		SELECT id, email, password_hash, name, timezone, refresh_token, refresh_token_expires_at, created_at, updated_at
+		FROM users
+		WHERE refresh_token = $1
+	`
+
+	user := &model.User{}
+	err := r.pool.QueryRow(ctx, query, tokenHash).Scan(
+		&user.ID, &user.Email, &user.PasswordHash, &user.Name, &user.Timezone,
+		&user.RefreshToken, &user.RefreshTokenExpiresAt, &user.CreatedAt, &user.UpdatedAt,
+	)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get user by refresh token: %w", err)
+	}
+
+	return user, nil
+}
