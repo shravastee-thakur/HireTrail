@@ -47,15 +47,20 @@ func main() {
 	companyRepo := repository.NewCompanyRepository(pool)
 	appRepo := repository.NewApplicationRepository(pool)
 
+	jwtManager := service.NewJWTManager(cfg.AccessSecret)
+
 	userSvc := service.NewUserService(userRepo)
+	authSvc := service.NewAuthService(userRepo, jwtManager)
 	companySvc := service.NewCompanyService(companyRepo)
 	appSvc := service.NewApplicationService(appRepo, companyRepo)
 
+	isProd := cfg.Env == "production"
+	authHandler := handler.NewAuthHandler(authSvc, isProd)
 	userHandler := handler.NewUserHandler(userSvc)
 	companyHandler := handler.NewCompanyHandler(companySvc)
 	appHandler := handler.NewApplicationHandler(appSvc)
 
-	r := router.NewRouter(logger, pool, userHandler, companyHandler, appHandler)
+	r := router.NewRouter(logger, pool, jwtManager, authHandler, userHandler, companyHandler, appHandler)
 
 	srv := &http.Server{
 		Addr:    ":" + cfg.Port,

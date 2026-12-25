@@ -3,17 +3,21 @@ package router
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/handler"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/middleware"
+	"github.com/shravastee-thakur/hireTrail/backend/internal/service"
 )
 
 func NewRouter(
 	logger *slog.Logger,
 	pool *pgxpool.Pool,
+	jwtManager *service.JWTManager,
+	authHandler *handler.AuthHandler,
 	userHandler *handler.UserHandler,
 	companyHandler *handler.CompanyHandler,
 	appHandler *handler.ApplicationHandler,
@@ -32,28 +36,26 @@ func NewRouter(
 		w.Write([]byte(`{"status":"ok"}`))
 	})
 
-	// A readiness check specifically for the database connection
-	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
-		if err := pool.Ping(r.Context()); err != nil {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			w.Write([]byte(`{"status":"db unavailable"}`))
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"status":"ready"}`))
-	})
-
 	// User Routes
 	r.Post("/users", userHandler.Create)
-	r.Get("/users/{email}", userHandler.GetByEmail)
+	authLimiter := middleware.NewRateLimiter(5, time.Minute)
+	r.Route("/auth", func(r chi.Router) {
+		r.Use(middleware.RateLimitMiddleware(authLimiter))
+		r.Post("/login", authHandler.Login)
+		r.Post("/refresh", authHandler.Refresh)
+		r.With(middleware.AuthMiddleware(jwtManager)).Post("/logout", authHandler.Logout)
+	})
 
-	// Company Routes
-	r.Post("/companies", companyHandler.Create)
+	// Protected Routes
+	r.Group(func(r chi.Router) {
+		r.Use(middleware.AuthMiddleware(jwtManager))
 
-	// Application Routes
-	r.Post("/applications", appHandler.Create)
-	r.Get("/applications/{id}", appHandler.GetByID)
-	r.Get("/applications/user/{userID}", appHandler.ListByUser)
+		r.Post("/companies", companyHandler.Create)
+
+		r.Post("/applications", appHandler.Create)
+		r.Get("/applications/{id}", appHandler.GetByID)
+		r.Get("/applications", appHandler.ListByUser)
+	})
 
 	return r
 }
