@@ -16,6 +16,7 @@ import (
 	"github.com/shravastee-thakur/hireTrail/backend/internal/repository"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/router"
 	"github.com/shravastee-thakur/hireTrail/backend/internal/service"
+	appvalidator "github.com/shravastee-thakur/hireTrail/backend/internal/validator"
 )
 
 func main() {
@@ -24,6 +25,9 @@ func main() {
 		fmt.Printf("Failed to load config: %v\n", err)
 		os.Exit(1)
 	}
+
+	// Initialize validator
+	appvalidator.Init()
 
 	var logger *slog.Logger
 	if cfg.Env == "development" {

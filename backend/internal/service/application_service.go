@@ -41,10 +41,40 @@ func (s *ApplicationService) Create(ctx context.Context, app *model.Application)
 	return nil
 }
 
-func (s *ApplicationService) GetByID(ctx context.Context, id string) (*model.Application, error) {
-	return s.appRepo.GetByID(ctx, id)
+// func (s *ApplicationService) GetByID(ctx context.Context, id string) (*model.Application, error) {
+// 	return s.appRepo.GetByID(ctx, id)
+// }
+
+func (s *ApplicationService) GetByIDAndUser(ctx context.Context, id string, userID string) (*model.Application, error) {
+	return s.appRepo.GetByIDAndUser(ctx, id, userID)
 }
 
 func (s *ApplicationService) ListByUser(ctx context.Context, userID string) ([]model.Application, error) {
 	return s.appRepo.ListByUser(ctx, userID)
+}
+
+func (s *ApplicationService) UpdateStatus(ctx context.Context, appID string, userID string, newStatus model.ApplicationStatus) error {
+	app, err := s.appRepo.GetByIDAndUser(ctx, appID, userID)
+	if err != nil {
+		return fmt.Errorf("failed to get application: %w", err)
+	}
+	if app == nil {
+		return errors.New("application not found")
+	}
+
+	currentStatus := model.ApplicationStatus(app.Status)
+
+	if !model.CanTransition(currentStatus, newStatus) {
+		return fmt.Errorf("cannot transition from %s to %s", currentStatus, newStatus)
+	}
+
+	if err := s.appRepo.UpdateStatus(ctx, appID, userID, string(newStatus)); err != nil {
+		return fmt.Errorf("failed to update status: %w", err)
+	}
+
+	return nil
+}
+
+func (s *ApplicationService) ListFiltered(ctx context.Context, userID string, filter repository.ListFilter) ([]model.Application, int, error) {
+	return s.appRepo.ListFiltered(ctx, userID, filter)
 }

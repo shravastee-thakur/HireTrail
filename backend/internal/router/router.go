@@ -53,8 +53,9 @@ func NewRouter(
 		r.Post("/companies", companyHandler.Create)
 
 		r.Post("/applications", appHandler.Create)
+		r.Get("/applications", appHandler.List)
 		r.Get("/applications/{id}", appHandler.GetByID)
-		r.Get("/applications", appHandler.ListByUser)
+		r.Post("/applications/{id}/status", appHandler.UpdateStatus)
 	})
 
 	return r
