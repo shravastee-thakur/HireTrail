@@ -34,6 +34,14 @@ type UpdateStatusRequest struct {
 	Status string `json:"status" validate:"required"`
 }
 
+type UpdateApplicationRequest struct {
+	RoleTitle string `json:"role_title" validate:"required,min=2,max=255"`
+	JobURL    string `json:"job_url" validate:"omitempty,url"`
+	Location  string `json:"location" validate:"omitempty,max=100"`
+	WorkMode  string `json:"work_mode" validate:"omitempty,oneof=REMOTE ONSITE HYBRID"`
+	Source    string `json:"source" validate:"omitempty,max=100"`
+}
+
 func (h *ApplicationHandler) Create(w http.ResponseWriter, r *http.Request) {
 	userID, err := middleware.GetUserID(r.Context())
 	if err != nil {
@@ -193,4 +201,58 @@ func (h *ApplicationHandler) UpdateStatus(w http.ResponseWriter, r *http.Request
 		"message": "status updated",
 		"status":  req.Status,
 	})
+}
+
+func (h *ApplicationHandler) Update(w http.ResponseWriter, r *http.Request) {
+	userID, err := middleware.GetUserID(r.Context())
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	id := chi.URLParam(r, "id")
+
+	var req UpdateApplicationRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": "invalid JSON format"})
+		return
+	}
+
+	if err := appvalidator.ValidateStruct(req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	if err := h.svc.Update(r.Context(), id, userID, req.RoleTitle, req.JobURL, req.Location, req.WorkMode, req.Source); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"message": "application updated"})
+}
+
+func (h *ApplicationHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	userID, err := middleware.GetUserID((r.Context()))
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	id := chi.URLParam(r, "id")
+
+	if err := h.svc.Delete(r.Context(), id, userID); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+
 }

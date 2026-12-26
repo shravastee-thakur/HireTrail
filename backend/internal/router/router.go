@@ -51,10 +51,14 @@ func NewRouter(
 		r.Use(middleware.AuthMiddleware(jwtManager))
 
 		r.Post("/companies", companyHandler.Create)
+		r.Patch("/companies/{id}", companyHandler.Update)
+		r.Delete("/companies/{id}", companyHandler.Delete)
 
 		r.Post("/applications", appHandler.Create)
 		r.Get("/applications", appHandler.List)
 		r.Get("/applications/{id}", appHandler.GetByID)
+		r.Patch("/applications/{id}", appHandler.Update)
+		r.Delete("/applications/{id}", appHandler.Delete)
 		r.Post("/applications/{id}/status", appHandler.UpdateStatus)
 	})
 

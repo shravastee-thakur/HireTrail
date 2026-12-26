@@ -53,38 +53,6 @@ func (r *ApplicationRepository) Create(ctx context.Context, app *model.Applicati
 	return nil
 }
 
-// func (r *ApplicationRepository) GetByID(ctx context.Context, id string) (*model.Application, error) {
-// 	query := `
-// 		SELECT id, user_id, company_id, role_title, job_url, location, work_mode, source, status, applied_at, last_company_response_at, archived_at, created_at, updated_at
-// 		FROM applications
-// 		WHERE id = $1::uuid
-// 	`
-
-// 	app := &model.Application{}
-// 	err := r.pool.QueryRow(ctx, query, id).Scan(
-// 		&app.ID,
-// 		&app.UserID,
-// 		&app.CompanyID,
-// 		&app.RoleTitle,
-// 		&app.JobURL,
-// 		&app.Location,
-// 		&app.WorkMode,
-// 		&app.Source,
-// 		&app.Status,
-// 		&app.AppliedAt,
-// 		&app.LastCompanyResponseAt,
-// 		&app.ArchivedAt,
-// 		&app.CreatedAt,
-// 		&app.UpdatedAt,
-// 	)
-
-// 	if err != nil {
-// 		return nil, fmt.Errorf("failed to get application: %w", err)
-// 	}
-
-// 	return app, nil
-// }
-
 func (r *ApplicationRepository) GetByIDAndUser(ctx context.Context, id string, userID string) (*model.Application, error) {
 	query := `
 		SELECT id, user_id, company_id, role_title, job_url, location, work_mode, source, status, applied_at, last_company_response_at, archived_at, created_at, updated_at
@@ -158,7 +126,7 @@ func (r *ApplicationRepository) ListByUser(ctx context.Context, userID string) (
 func (r *ApplicationRepository) ListFiltered(ctx context.Context, userID string, filter ListFilter) ([]model.Application, int, error) {
 	// Build the WHERE clause dynamically
 	args := []any{userID}
-	whereClauses := []string{"user_id = $1", "archived_at IS NULL"}
+	whereClauses := []string{"user_id = $1"}
 	argCount := 1
 
 	if filter.Status != "" {
@@ -248,6 +216,41 @@ func (r *ApplicationRepository) UpdateStatus(ctx context.Context, id string, use
 	result, err := r.pool.Exec(ctx, query, newStatus, id, userID)
 	if err != nil {
 		return fmt.Errorf("failed to update status: %w", err)
+	}
+
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("application not found")
+	}
+
+	return nil
+}
+
+func (r *ApplicationRepository) Update(ctx context.Context, id string, userID string, roleTitle string, jobURL string, location string, workMode string, source string) error {
+	query := `
+		UPDATE applications
+		SET role_title = $1, job_url = $2, location = $3, work_mode = $4, source = $5, updated_at = NOW()
+		WHERE id = $6 AND user_id = $7
+	`
+	result, err := r.pool.Exec(ctx, query, roleTitle, jobURL, location, workMode, source, id, userID)
+	if err != nil {
+		return fmt.Errorf("failed to update application: %w", err)
+	}
+
+	if result.RowsAffected() == 0 {
+		return fmt.Errorf("application not found")
+	}
+
+	return nil
+}
+
+func (r *ApplicationRepository) Delete(ctx context.Context, id string, userID string) error {
+	query := `
+		DELETE FROM applications
+		WHERE id = $1 AND user_id = $2
+	`
+	result, err := r.pool.Exec(ctx, query, id, userID)
+	if err != nil {
+		return fmt.Errorf("failed to delete application: %w", err)
 	}
 
 	if result.RowsAffected() == 0 {

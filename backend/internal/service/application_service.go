@@ -41,10 +41,6 @@ func (s *ApplicationService) Create(ctx context.Context, app *model.Application)
 	return nil
 }
 
-// func (s *ApplicationService) GetByID(ctx context.Context, id string) (*model.Application, error) {
-// 	return s.appRepo.GetByID(ctx, id)
-// }
-
 func (s *ApplicationService) GetByIDAndUser(ctx context.Context, id string, userID string) (*model.Application, error) {
 	return s.appRepo.GetByIDAndUser(ctx, id, userID)
 }
@@ -77,4 +73,40 @@ func (s *ApplicationService) UpdateStatus(ctx context.Context, appID string, use
 
 func (s *ApplicationService) ListFiltered(ctx context.Context, userID string, filter repository.ListFilter) ([]model.Application, int, error) {
 	return s.appRepo.ListFiltered(ctx, userID, filter)
+}
+
+func (s *ApplicationService) Update(ctx context.Context, id string, userID string, roleTitle string, jobURL string, location string, workMode string, source string) error {
+	app, err := s.appRepo.GetByIDAndUser(ctx, id, userID)
+	if err != nil {
+		return fmt.Errorf("failed to check application: %w", err)
+	}
+	if app == nil {
+		return errors.New("application not found")
+	}
+
+	if roleTitle == "" {
+		return errors.New("role title is required")
+	}
+
+	if err := s.appRepo.Update(ctx, id, userID, roleTitle, jobURL, location, workMode, source); err != nil {
+		return fmt.Errorf("failed to update application: %w", err)
+	}
+
+	return nil
+}
+
+func (s *ApplicationService) Delete(ctx context.Context, id string, userID string) error {
+	app, err := s.appRepo.GetByIDAndUser(ctx, id, userID)
+	if err != nil {
+		return fmt.Errorf("failed to check application: %w", err)
+	}
+	if app == nil {
+		return errors.New("application not found")
+	}
+
+	if err := s.appRepo.Delete(ctx, id, userID); err != nil {
+		return fmt.Errorf("failed to delete application: %w", err)
+	}
+
+	return nil
 }
