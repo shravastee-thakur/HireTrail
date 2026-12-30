@@ -50,13 +50,14 @@ func main() {
 	userRepo := repository.NewUserRepository(pool)
 	companyRepo := repository.NewCompanyRepository(pool)
 	appRepo := repository.NewApplicationRepository(pool)
+	eventRepo := repository.NewEventRepository(pool)
 
 	jwtManager := service.NewJWTManager(cfg.AccessSecret)
 
 	userSvc := service.NewUserService(userRepo)
 	authSvc := service.NewAuthService(userRepo, jwtManager)
 	companySvc := service.NewCompanyService(companyRepo)
-	appSvc := service.NewApplicationService(appRepo, companyRepo)
+	appSvc := service.NewApplicationService(appRepo, companyRepo, eventRepo)
 
 	isProd := cfg.Env == "production"
 	authHandler := handler.NewAuthHandler(authSvc, isProd)

@@ -33,6 +33,10 @@ type CreateApplicationRequest struct {
 type UpdateStatusRequest struct {
 	Status string `json:"status" validate:"required"`
 }
+type AddNoteRequest struct {
+	Note  string `json:"note" validate:"required,min=1"`
+	Actor string `json:"actor" validate:"omitempty,oneof=USER COMPANY"`
+}
 
 type UpdateApplicationRequest struct {
 	RoleTitle string `json:"role_title" validate:"required,min=2,max=255"`
@@ -255,4 +259,68 @@ func (h *ApplicationHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusNoContent)
 
+}
+
+func (h *ApplicationHandler) AddNote(w http.ResponseWriter, r *http.Request) {
+	userID, err := middleware.GetUserID(r.Context())
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	id := chi.URLParam(r, "id")
+
+	var req AddNoteRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": "invalid JSON format"})
+		return
+	}
+
+	if err := appvalidator.ValidateStruct(req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	actor := model.ActorUser
+	if req.Actor == "COMPANY" {
+		actor = model.ActorCompany
+	}
+
+	if err := h.svc.AddNote(r.Context(), id, userID, req.Note, actor); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(map[string]string{"message": "note added"})
+}
+
+func (h *ApplicationHandler) GetTimeline(w http.ResponseWriter, r *http.Request) {
+	userID, err := middleware.GetUserID(r.Context())
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	id := chi.URLParam(r, "id")
+
+	events, err := h.svc.GetTimeline(r.Context(), id, userID)
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"data":  events,
+		"count": len(events),
+	})
 }

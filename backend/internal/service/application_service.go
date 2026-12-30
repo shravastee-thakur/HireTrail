@@ -12,10 +12,19 @@ import (
 type ApplicationService struct {
 	appRepo     *repository.ApplicationRepository
 	companyRepo *repository.CompanyRepository
+	eventRepo   *repository.EventRepository
 }
 
-func NewApplicationService(appRepo *repository.ApplicationRepository, companyRepo *repository.CompanyRepository) *ApplicationService {
-	return &ApplicationService{appRepo: appRepo, companyRepo: companyRepo}
+func NewApplicationService(
+	appRepo *repository.ApplicationRepository,
+	companyRepo *repository.CompanyRepository,
+	eventRepo *repository.EventRepository,
+) *ApplicationService {
+	return &ApplicationService{
+		appRepo:     appRepo,
+		companyRepo: companyRepo,
+		eventRepo:   eventRepo,
+	}
 }
 
 func (s *ApplicationService) Create(ctx context.Context, app *model.Application) error {
@@ -47,28 +56,6 @@ func (s *ApplicationService) GetByIDAndUser(ctx context.Context, id string, user
 
 func (s *ApplicationService) ListByUser(ctx context.Context, userID string) ([]model.Application, error) {
 	return s.appRepo.ListByUser(ctx, userID)
-}
-
-func (s *ApplicationService) UpdateStatus(ctx context.Context, appID string, userID string, newStatus model.ApplicationStatus) error {
-	app, err := s.appRepo.GetByIDAndUser(ctx, appID, userID)
-	if err != nil {
-		return fmt.Errorf("failed to get application: %w", err)
-	}
-	if app == nil {
-		return errors.New("application not found")
-	}
-
-	currentStatus := model.ApplicationStatus(app.Status)
-
-	if !model.CanTransition(currentStatus, newStatus) {
-		return fmt.Errorf("cannot transition from %s to %s", currentStatus, newStatus)
-	}
-
-	if err := s.appRepo.UpdateStatus(ctx, appID, userID, string(newStatus)); err != nil {
-		return fmt.Errorf("failed to update status: %w", err)
-	}
-
-	return nil
 }
 
 func (s *ApplicationService) ListFiltered(ctx context.Context, userID string, filter repository.ListFilter) ([]model.Application, int, error) {
@@ -109,4 +96,68 @@ func (s *ApplicationService) Delete(ctx context.Context, id string, userID strin
 	}
 
 	return nil
+}
+
+func (s *ApplicationService) UpdateStatus(ctx context.Context, appID string, userID string, newStatus model.ApplicationStatus) error {
+	app, err := s.appRepo.GetByIDAndUser(ctx, appID, userID)
+	if err != nil {
+		return fmt.Errorf("failed to get application: %w", err)
+	}
+	if app == nil {
+		return errors.New("application not found")
+	}
+
+	currentStatus := model.ApplicationStatus(app.Status)
+
+	if !model.CanTransition(currentStatus, newStatus) {
+		return fmt.Errorf("cannot transition from %s to %s", currentStatus, newStatus)
+	}
+
+	// Use transactional update that also inserts the event
+	if err := s.appRepo.UpdateStatusWithEvent(ctx, appID, userID, string(currentStatus), string(newStatus)); err != nil {
+		return fmt.Errorf("failed to update status: %w", err)
+	}
+
+	return nil
+}
+
+func (s *ApplicationService) AddNote(ctx context.Context, appID string, userID string, note string, actor model.EventActor) error {
+	app, err := s.appRepo.GetByIDAndUser(ctx, appID, userID)
+	if err != nil {
+		return fmt.Errorf("failed to get application: %w", err)
+	}
+	if app == nil {
+		return errors.New("application not found")
+	}
+
+	event := &model.ApplicationEvent{
+		ApplicationID: appID,
+		UserID:        userID,
+		Type:          model.EventNote,
+		Actor:         actor,
+		Note:          &note,
+	}
+
+	if err := s.eventRepo.Create(ctx, event); err != nil {
+		return fmt.Errorf("failed to create note: %w", err)
+	}
+
+	return nil
+}
+
+func (s *ApplicationService) GetTimeline(ctx context.Context, appID string, userID string) ([]model.ApplicationEvent, error) {
+	app, err := s.appRepo.GetByIDAndUser(ctx, appID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get application: %w", err)
+	}
+	if app == nil {
+		return nil, errors.New("application not found")
+	}
+
+	events, err := s.eventRepo.ListByApplication(ctx, appID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get timeline: %w", err)
+	}
+
+	return events, nil
 }

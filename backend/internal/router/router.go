@@ -60,6 +60,8 @@ func NewRouter(
 		r.Patch("/applications/{id}", appHandler.Update)
 		r.Delete("/applications/{id}", appHandler.Delete)
 		r.Post("/applications/{id}/status", appHandler.UpdateStatus)
+		r.Post("/applications/{id}/notes", appHandler.AddNote)
+		r.Get("/applications/{id}/timeline", appHandler.GetTimeline)
 	})
 
 	return r

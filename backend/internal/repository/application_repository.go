@@ -259,3 +259,45 @@ func (r *ApplicationRepository) Delete(ctx context.Context, id string, userID st
 
 	return nil
 }
+
+func (r *ApplicationRepository) UpdateStatusWithEvent(ctx context.Context, appID string, userID string, fromStatus string, toStatus string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	updateQuery := `
+		UPDATE applications
+		SET status = $1, updated_at = NOW()
+		WHERE id = $2 AND user_id = $3
+	`
+
+	results, err := tx.Exec(ctx, updateQuery, toStatus, appID, userID)
+	if err != nil {
+		return fmt.Errorf("failed to update status: %w", err)
+	}
+
+	if results.RowsAffected() == 0 {
+		return fmt.Errorf("application not found")
+	}
+
+	// Insert the event
+	eventQuery := `
+		INSERT INTO application_events (application_id, user_id, type, actor, from_status, to_status)
+		VALUES ($1, $2, $3, $4, $5, $6)
+	`
+	_, err = tx.Exec(ctx, eventQuery,
+		appID, userID, string(model.EventStatusChange), string(model.ActorUser), fromStatus, toStatus,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to insert event: %w", err)
+	}
+
+	// Commit the transaction
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+
+	return nil
+}
