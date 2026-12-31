@@ -53,6 +53,23 @@ func (r *ApplicationRepository) Create(ctx context.Context, app *model.Applicati
 	return nil
 }
 
+func (r *ApplicationRepository) HasActiveDuplicate(ctx context.Context, userID string, companyID string, roleTitle string) (bool, error) {
+	query := `
+		SELECT EXISTS (
+			SELECT 1 FROM applications
+			WHERE user_id = $1::uuid
+			AND company_id = $2::uuid
+			AND LOWER(role_title) = LOWER($3)
+		)
+	`
+	var exists bool
+	err := r.pool.QueryRow(ctx, query, userID, companyID, roleTitle).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("failed to check for duplicate application: %w", err)
+	}
+	return exists, nil
+}
+
 func (r *ApplicationRepository) GetByIDAndUser(ctx context.Context, id string, userID string) (*model.Application, error) {
 	query := `
 		SELECT id, user_id, company_id, role_title, job_url, location, work_mode, source, status, applied_at, last_company_response_at, archived_at, created_at, updated_at

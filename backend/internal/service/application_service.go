@@ -28,6 +28,7 @@ func NewApplicationService(
 }
 
 func (s *ApplicationService) Create(ctx context.Context, app *model.Application) error {
+	// 1. Check if company exists and belongs to user
 	company, err := s.companyRepo.GetById(ctx, app.CompanyID)
 	if err != nil {
 		return fmt.Errorf("failed to check company: %w", err)
@@ -39,10 +40,21 @@ func (s *ApplicationService) Create(ctx context.Context, app *model.Application)
 		return errors.New("company does not belong to this user")
 	}
 
-	if app.Status == "" {
-		app.Status = "APPLIED"
+	// 2. Check for active duplicate applications
+	hasDuplicate, err := s.appRepo.HasActiveDuplicate(ctx, app.UserID, app.CompanyID, app.RoleTitle)
+	if err != nil {
+		return fmt.Errorf("failed to check duplicates: %w", err)
+	}
+	if hasDuplicate {
+		return errors.New("you already have an active application for this role at this company")
 	}
 
+	// 3. Set default status
+	if app.Status == "" {
+		app.Status = string(model.StatusApplied)
+	}
+
+	// 4. Create the application
 	if err := s.appRepo.Create(ctx, app); err != nil {
 		return fmt.Errorf("failed to create application: %w", err)
 	}
